@@ -32,6 +32,8 @@ export default function Payables() {
   const [viewType, setViewType] = useState("all"); // all, payouts, refunds
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalFiltered, setTotalFiltered] = useState(0);
@@ -76,6 +78,8 @@ export default function Payables() {
         type: viewType,
         status: statusFilter,
         search,
+        date_from: dateFrom,
+        date_to: dateTo,
       }, page, 15);
 
       if (data && data.status === "success") {
@@ -91,7 +95,7 @@ export default function Payables() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [viewType, statusFilter, search, page]);
+  }, [viewType, statusFilter, search, dateFrom, dateTo, page]);
 
   useEffect(() => {
     fetchPayables();
@@ -127,7 +131,7 @@ export default function Payables() {
         setStatementData(data);
         // Pre-select all pending payout items
         const pendingIds = (data.records || [])
-          .filter(r => (r.payout_status || "").toUpperCase() === "PENDING" || ((r.status || "").toUpperCase() === "CONFIRMED" && (r.payout_status || "").toUpperCase() !== "PAID"))
+          .filter(r => (r.payout_status || "").toUpperCase() === "PENDING")
           .map(r => r.id);
         setSelectedStatementItemIds(pendingIds);
       }
@@ -413,9 +417,9 @@ export default function Payables() {
           </button>
         </div>
 
-        {/* Search & Status Filter */}
-        <div className="flex items-center gap-2 flex-1 max-w-lg">
-          <div className="relative flex-1">
+        {/* Search, Status & Date Range Filter */}
+        <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
+          <div className="relative flex-1 min-w-[200px] max-w-xs">
             <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
             <input
               type="text"
@@ -425,6 +429,34 @@ export default function Payables() {
               className="w-full pl-9 pr-4 py-2 text-xs font-semibold bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-300 transition"
             />
           </div>
+
+          <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5">
+            <span className="text-[10px] font-bold text-gray-400 uppercase">From:</span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+              className="text-xs font-semibold text-gray-800 bg-transparent focus:outline-none cursor-pointer"
+            />
+          </div>
+          <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5">
+            <span className="text-[10px] font-bold text-gray-400 uppercase">To:</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+              className="text-xs font-semibold text-gray-800 bg-transparent focus:outline-none cursor-pointer"
+            />
+          </div>
+          {(dateFrom || dateTo) && (
+            <button
+              type="button"
+              onClick={() => { setDateFrom(""); setDateTo(""); setPage(1); }}
+              className="px-2.5 py-2 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl border border-rose-200 transition cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
 
           <select
             value={statusFilter}
@@ -522,14 +554,37 @@ export default function Payables() {
                       </td>
 
                       <td className="px-5 py-4">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-extrabold ${
-                          isPaid
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "bg-amber-50 text-amber-700 border border-amber-200"
-                        }`}>
-                          {isPaid ? <CheckCircle2 size={12} /> : <Clock size={12} />}
-                          {item.payout_status} (Rs {item.payout_amount})
-                        </span>
+                        {(() => {
+                          const pStat = (item.payout_status || "").toUpperCase();
+                          const isNA = pStat === "NOT_APPLICABLE";
+                          const isCanc = pStat === "CANCELLED";
+                          if (isPaid) {
+                            return (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <CheckCircle2 size={12} /> PAID (Rs {item.payout_amount})
+                              </span>
+                            );
+                          }
+                          if (isNA) {
+                            return (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                {Number(item.fee_amount) === 0 ? "Plan / Free (No Payout)" : "Not Applicable (Rs 0)"}
+                              </span>
+                            );
+                          }
+                          if (isCanc) {
+                            return (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-gray-100 text-gray-500 border border-gray-200">
+                                Cancelled (No Payout)
+                              </span>
+                            );
+                          }
+                          return (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
+                              <Clock size={12} /> {item.payout_status} (Rs {item.payout_amount})
+                            </span>
+                          );
+                        })()}
                         {item.payout_transaction_ref && (
                           <div className="text-[10px] font-mono text-gray-400 mt-0.5 truncate max-w-[130px]">
                             Ref: {item.payout_transaction_ref}
@@ -839,7 +894,7 @@ export default function Payables() {
                     <button
                       onClick={() => {
                         const pendingIds = (statementData.records || [])
-                          .filter(r => (r.payout_status || "").toUpperCase() === "PENDING" || ((r.status || "").toUpperCase() === "CONFIRMED" && (r.payout_status || "").toUpperCase() !== "PAID"))
+                          .filter(r => (r.payout_status || "").toUpperCase() === "PENDING")
                           .map(r => r.id);
                         setSelectedStatementItemIds(pendingIds);
                       }}
@@ -954,14 +1009,35 @@ export default function Payables() {
                                 </td>
 
                                 <td className="px-4 py-3">
-                                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                                    isPaid
-                                      ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                                      : "bg-amber-100 text-amber-800 border border-amber-200"
-                                  }`}>
-                                    {isPaid ? <CheckCircle2 size={11} /> : <Clock size={11} />}
-                                    {r.payout_status}
-                                  </span>
+                                  {(() => {
+                                    const pStat = (r.payout_status || "").toUpperCase();
+                                    if (isPaid) {
+                                      return (
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                          <CheckCircle2 size={11} /> PAID
+                                        </span>
+                                      );
+                                    }
+                                    if (pStat === "NOT_APPLICABLE") {
+                                      return (
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                          {Number(r.fee_amount) === 0 ? "Plan / Free (N/A)" : "Not Applicable"}
+                                        </span>
+                                      );
+                                    }
+                                    if (pStat === "CANCELLED") {
+                                      return (
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-500 border border-gray-200">
+                                          CANCELLED
+                                        </span>
+                                      );
+                                    }
+                                    return (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">
+                                        <Clock size={11} /> {r.payout_status}
+                                      </span>
+                                    );
+                                  })()}
                                   {r.payout_transaction_ref && (
                                     <div className="text-[10px] font-mono text-gray-400 truncate max-w-[120px] mt-0.5">
                                       Ref: {r.payout_transaction_ref}

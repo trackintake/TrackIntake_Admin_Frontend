@@ -64,6 +64,8 @@ export default function ApproveProfiles() {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("pending");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalFiltered, setTotalFiltered] = useState(0);
@@ -91,6 +93,8 @@ export default function ApproveProfiles() {
         category: categoryFilter,
         status: statusFilter,
         search,
+        date_from: dateFrom,
+        date_to: dateTo,
       }, page, 12);
 
       if (data && data.status === "success") {
@@ -106,7 +110,7 @@ export default function ApproveProfiles() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [categoryFilter, statusFilter, search, page]);
+  }, [categoryFilter, statusFilter, search, dateFrom, dateTo, page]);
 
   useEffect(() => {
     fetchProfiles();
@@ -316,6 +320,35 @@ export default function ApproveProfiles() {
             <option value="nutritionist">All Nutritionists</option>
             <option value="price">Price Changes Only</option>
           </select>
+
+          {/* Date Range Filter */}
+          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+            <span className="text-[10px] font-bold text-slate-400 uppercase">From:</span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+              className="text-xs font-semibold text-slate-800 bg-transparent focus:outline-none cursor-pointer"
+            />
+          </div>
+          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+            <span className="text-[10px] font-bold text-slate-400 uppercase">To:</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+              className="text-xs font-semibold text-slate-800 bg-transparent focus:outline-none cursor-pointer"
+            />
+          </div>
+          {(dateFrom || dateTo) && (
+            <button
+              type="button"
+              onClick={() => { setDateFrom(""); setDateTo(""); setPage(1); }}
+              className="px-2.5 py-2 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl border border-rose-200 transition cursor-pointer"
+            >
+              Clear Dates
+            </button>
+          )}
         </div>
       </div>
 
@@ -413,6 +446,14 @@ export default function ApproveProfiles() {
                       <span className="text-slate-400">License / Reg:</span>
                       <span className="font-mono text-slate-700 font-semibold">{p.registration_number || "Not listed"}</span>
                     </div>
+                    {(p.city || p.state) && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Location:</span>
+                        <span className="font-semibold text-slate-700 truncate max-w-[170px]">
+                          {[p.city, p.state].filter(Boolean).join(", ")}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -564,10 +605,12 @@ export default function ApproveProfiles() {
                           <a href={`tel:${selectedProfile.phone_number}`} className="hover:underline hover:text-emerald-600 font-semibold">{selectedProfile.phone_number}</a>
                         </span>
                       )}
-                      {(selectedProfile.city || selectedProfile.country) && (
+                      {(selectedProfile.city || selectedProfile.state || selectedProfile.country) && (
                         <span className="flex items-center gap-1.5 text-slate-700 capitalize">
                           <MapPin size={14} className="text-blue-500" />
-                          <span className="font-semibold">{[selectedProfile.city, selectedProfile.country].filter(Boolean).join(", ")}</span>
+                          <span className="font-semibold">
+                            {[selectedProfile.city, selectedProfile.state, selectedProfile.country].filter(Boolean).join(", ")}
+                          </span>
                         </span>
                       )}
                       {(selectedProfile.gender || selectedProfile.health_profile?.gender) && (
@@ -1039,15 +1082,12 @@ export default function ApproveProfiles() {
                               </p>
                             </div>
                             <div className="p-3 bg-white/80 rounded-xl border border-slate-200">
-                              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wide block">In-House Consults Remaining</span>
+                              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wide block">Consultations Remaining</span>
                               <p className="text-base font-black text-slate-900 mt-0.5">
-                                {selectedProfile.active_subscription.remaining_inhouse ?? "—"}
-                              </p>
-                            </div>
-                            <div className="p-3 bg-white/80 rounded-xl border border-slate-200">
-                              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wide block">Expert Consults Remaining</span>
-                              <p className="text-base font-black text-slate-900 mt-0.5">
-                                {selectedProfile.active_subscription.remaining_expert ?? "—"}
+                                {Math.max(
+                                  selectedProfile.active_subscription.remaining_inhouse ?? 0,
+                                  selectedProfile.active_subscription.remaining_expert ?? 0
+                                )}
                               </p>
                             </div>
                           </div>

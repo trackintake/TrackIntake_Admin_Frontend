@@ -69,8 +69,10 @@ export default function UserManagement({ pageState = {} }) {
   const [dSearch, setDSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState(pageState.role || "All");
   const [statusFilter, setStatusFilter] = useState(pageState.statusFilter || "All");
-  const [dateFilterMode, setDateFilterMode] = useState("date");
+  const [dateFilterMode, setDateFilterMode] = useState("range");
   const [dateFilter, setDateFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [cityFilter, setCityFilter] = useState("");
 
   // Detail Modal
@@ -126,7 +128,10 @@ export default function UserManagement({ pageState = {} }) {
     try {
       const filters = { search: dSearch, role: roleFilter, status: statusFilter };
       if (cityFilter) filters.city = cityFilter;
-      if (dateFilter) {
+      if (dateFilterMode === "range") {
+        if (dateFrom) filters.date_from = dateFrom;
+        if (dateTo) filters.date_to = dateTo;
+      } else if (dateFilter) {
         if (dateFilterMode === "date") filters.date = dateFilter;
         else if (dateFilterMode === "month") { const [y, m] = dateFilter.split("-"); filters.month = m; filters.year = y; }
         else if (dateFilterMode === "year") filters.year = dateFilter;
@@ -141,18 +146,20 @@ export default function UserManagement({ pageState = {} }) {
     } finally {
       setLoading(false);
     }
-  }, [dSearch, page, roleFilter, statusFilter, dateFilter, dateFilterMode, cityFilter]);
+  }, [dSearch, page, roleFilter, statusFilter, dateFilter, dateFrom, dateTo, dateFilterMode, cityFilter]);
 
   useEffect(() => { fetchUsers(); }, [fetchUsers]);
 
   const activeCount = users.filter(u => u.is_active).length;
-  const isFiltered = search || cityFilter || dateFilter || roleFilter !== "All" || statusFilter !== "All";
+  const isFiltered = search || cityFilter || dateFilter || dateFrom || dateTo || roleFilter !== "All" || statusFilter !== "All";
 
   const resetFilters = () => {
     setSearch("");
     setDSearch("");
     setCityFilter("");
     setDateFilter("");
+    setDateFrom("");
+    setDateTo("");
     setRoleFilter("All");
     setStatusFilter("All");
     setPage(1);
@@ -352,25 +359,45 @@ export default function UserManagement({ pageState = {} }) {
             </div>
 
             {/* Date filter selector */}
-            <div className="flex border border-slate-200 rounded-xl overflow-hidden bg-slate-50 shadow-2xs">
+            <div className="flex flex-wrap items-center border border-slate-200 rounded-xl overflow-hidden bg-slate-50 shadow-2xs">
               <select
                 value={dateFilterMode}
-                onChange={e => { setDateFilterMode(e.target.value); setDateFilter(""); }}
+                onChange={e => { setDateFilterMode(e.target.value); setDateFilter(""); setDateFrom(""); setDateTo(""); setPage(1); }}
                 className="bg-slate-100 border-r border-slate-200 text-xs font-bold px-2.5 py-2 text-slate-600 focus:outline-none cursor-pointer"
               >
-                <option value="date">Date</option>
+                <option value="range">Date Range</option>
+                <option value="date">Exact Date</option>
                 <option value="month">Month</option>
                 <option value="year">Year</option>
               </select>
-              <input
-                type={dateFilterMode === "year" ? "number" : dateFilterMode}
-                min={dateFilterMode === "year" ? "2020" : undefined}
-                max={dateFilterMode === "year" ? "2100" : undefined}
-                value={dateFilter}
-                onChange={e => { setDateFilter(e.target.value); setPage(1); }}
-                placeholder={dateFilterMode === "year" ? "YYYY" : undefined}
-                className="pl-2.5 pr-3 py-2 text-xs md:text-sm bg-transparent focus:outline-none text-slate-700 w-28"
-              />
+              {dateFilterMode === "range" ? (
+                <div className="flex items-center gap-1.5 px-2.5 py-1.5">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">From:</span>
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    onChange={e => { setDateFrom(e.target.value); setPage(1); }}
+                    className="text-xs font-semibold bg-transparent focus:outline-none text-slate-700 cursor-pointer"
+                  />
+                  <span className="text-[10px] font-bold text-slate-400 uppercase ml-1">To:</span>
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={e => { setDateTo(e.target.value); setPage(1); }}
+                    className="text-xs font-semibold bg-transparent focus:outline-none text-slate-700 cursor-pointer"
+                  />
+                </div>
+              ) : (
+                <input
+                  type={dateFilterMode === "year" ? "number" : dateFilterMode}
+                  min={dateFilterMode === "year" ? "2020" : undefined}
+                  max={dateFilterMode === "year" ? "2100" : undefined}
+                  value={dateFilter}
+                  onChange={e => { setDateFilter(e.target.value); setPage(1); }}
+                  placeholder={dateFilterMode === "year" ? "YYYY" : undefined}
+                  className="pl-2.5 pr-3 py-2 text-xs md:text-sm bg-transparent focus:outline-none text-slate-700 w-32"
+                />
+              )}
             </div>
 
             {/* Role dropdown */}
@@ -462,7 +489,7 @@ export default function UserManagement({ pageState = {} }) {
                               {user.full_name || "Unknown"}
                             </span>
                             <span className="text-[11px] text-slate-400 flex items-center gap-1 font-medium">
-                              ID #{user.id} {user.city && `· ${user.city}`}
+                              ID #{user.id} {(user.city || user.state) && `· ${[user.city, user.state].filter(Boolean).join(", ")}`}
                             </span>
                           </div>
                         </div>
@@ -761,8 +788,9 @@ function UserDetailModal({ userId, onClose }) {
           date_joined: u.date_joined || d.date_joined,
           last_login: u.last_login || d.last_login,
           plan: u.plan || d.plan || "",
-          nutritionist_type: u.nutritionist_type || d.nutritionist_type || "",
+          nutritionist_type: (d.nutritionist_profile && d.nutritionist_profile.nutritionist_type) || u.nutritionist_type || d.nutritionist_type || "",
           city: u.city || d.city || (d.health_profile && d.health_profile.city) || "",
+          state: u.state || d.state || (d.health_profile && d.health_profile.state) || "",
           country: u.country || d.country || (d.health_profile && d.health_profile.country) || "",
           gender: u.gender || d.gender || (d.health_profile && d.health_profile.gender) || "",
           health_profile: d.health_profile || u.health_profile || null,
@@ -793,7 +821,7 @@ function UserDetailModal({ userId, onClose }) {
       role: u.role || d.role || "user",
       is_active: u.is_active !== undefined ? u.is_active : (d.is_active !== undefined ? d.is_active : true),
       plan: u.plan || d.plan || "",
-      nutritionist_type: u.nutritionist_type || d.nutritionist_type || "",
+      nutritionist_type: np.nutritionist_type || u.nutritionist_type || d.nutritionist_type || "",
       // health
       height_cm: hp.height_cm !== null && hp.height_cm !== undefined ? hp.height_cm : "",
       weight_kg: hp.weight_kg !== null && hp.weight_kg !== undefined ? hp.weight_kg : "",
@@ -804,6 +832,7 @@ function UserDetailModal({ userId, onClose }) {
       diet_type: hp.diet_type || "",
       allergies: hp.allergies || "",
       city: hp.city || d.city || u.city || "",
+      state: hp.state || d.state || u.state || "",
       country: hp.country || d.country || u.country || "",
       occupation: hp.occupation || "",
       is_diabetic: !!hp.is_diabetic,
@@ -822,9 +851,11 @@ function UserDetailModal({ userId, onClose }) {
       years_of_experience: np.years_of_experience || "",
       qualification: np.qualification || "",
       registration_number: np.registration_number || "",
+      issuing_authority: np.issuing_authority || "",
       current_organization: np.current_organization || "",
-      online_price: np.online_price || "",
-      offline_price: np.offline_price || "",
+      offline_location: np.offline_location || "",
+      online_price: np.online_price !== null && np.online_price !== undefined ? np.online_price : "",
+      offline_price: np.offline_price !== null && np.offline_price !== undefined ? np.offline_price : "",
       is_verified: !!np.is_verified,
     };
   }
@@ -848,7 +879,7 @@ function UserDetailModal({ userId, onClose }) {
           gender: form.gender, date_of_birth: form.date_of_birth,
           activity_level: form.activity_level, goal: form.goal,
           diet_type: form.diet_type, allergies: form.allergies,
-          city: form.city, country: form.country, occupation: form.occupation,
+          city: form.city, state: form.state, country: form.country, occupation: form.occupation,
           is_diabetic: form.is_diabetic, is_hypertensive: form.is_hypertensive,
           has_heart_condition: form.has_heart_condition, has_thyroid_disorder: form.has_thyroid_disorder,
           has_arthritis: form.has_arthritis, has_gastric_issues: form.has_gastric_issues,
@@ -856,9 +887,11 @@ function UserDetailModal({ userId, onClose }) {
           other_chronic_condition: form.other_chronic_condition, family_history: form.family_history,
         },
         nutritionist_profile: {
+          nutritionist_type: form.nutritionist_type,
           professional_title: form.professional_title, professional_bio: form.professional_bio,
           years_of_experience: form.years_of_experience, qualification: form.qualification,
           registration_number: form.registration_number, current_organization: form.current_organization,
+          offline_location: form.offline_location,
           online_price: form.online_price, offline_price: form.offline_price,
         },
       };
@@ -880,8 +913,9 @@ function UserDetailModal({ userId, onClose }) {
           date_joined: u.date_joined || fresh.date_joined,
           last_login: u.last_login || fresh.last_login,
           plan: u.plan || fresh.plan || "",
-          nutritionist_type: u.nutritionist_type || fresh.nutritionist_type || "",
+          nutritionist_type: (fresh.nutritionist_profile && fresh.nutritionist_profile.nutritionist_type) || u.nutritionist_type || fresh.nutritionist_type || "",
           city: u.city || fresh.city || (fresh.health_profile && fresh.health_profile.city) || "",
+          state: u.state || fresh.state || (fresh.health_profile && fresh.health_profile.state) || "",
           country: u.country || fresh.country || (fresh.health_profile && fresh.health_profile.country) || "",
           health_profile: fresh.health_profile || u.health_profile || null,
           nutritionist_profile: fresh.nutritionist_profile || u.nutritionist_profile || null,
@@ -993,6 +1027,11 @@ function UserDetailModal({ userId, onClose }) {
                 </div>
                 <div className="flex items-center gap-3 text-sm text-slate-500 mt-1 flex-wrap font-medium">
                   <span>{data.email} · ID #{data.id}</span>
+                  {(data.city || data.state) && (
+                    <span className="bg-slate-100 border border-slate-200/80 px-2.5 py-0.5 rounded-lg text-xs font-semibold text-slate-700">
+                      {[data.city, data.state].filter(Boolean).join(", ")}
+                    </span>
+                  )}
                   {(data.gender || (data.health_profile && data.health_profile.gender)) && (
                     <span className="capitalize bg-slate-100 border border-slate-200/80 px-2.5 py-0.5 rounded-lg text-xs font-semibold text-slate-700">
                       Gender: {data.gender || data.health_profile.gender}
@@ -1170,6 +1209,7 @@ function UserDetailModal({ userId, onClose }) {
                           options={["", "veg", "non-veg", "vegan", "eggetarian"]} />
                         <Field label="Allergies" value={f("allergies")} edit={editing} onChange={setF("allergies")} />
                         <Field label="City" value={f("city")} edit={editing} onChange={setF("city")} />
+                        <Field label="State" value={f("state")} edit={editing} onChange={setF("state")} />
                         <Field label="Country" value={f("country")} edit={editing} onChange={setF("country")} />
                         <Field label="Occupation" value={f("occupation")} edit={editing} onChange={setF("occupation")} />
                       </div>
@@ -1268,6 +1308,9 @@ function UserDetailModal({ userId, onClose }) {
                         <Field label="Registration / License #" value={f("registration_number")} edit={editing} onChange={setF("registration_number")} />
                         <Field label="Issuing Authority / Council" value={f("issuing_authority")} edit={editing} onChange={setF("issuing_authority")} />
                         <Field label="Current Clinic / Hospital" value={f("current_organization")} edit={editing} onChange={setF("current_organization")} />
+                        <Field label="City" value={f("city")} edit={editing} onChange={setF("city")} />
+                        <Field label="State" value={f("state")} edit={editing} onChange={setF("state")} />
+                        <Field label="Country" value={f("country")} edit={editing} onChange={setF("country")} />
                         <Field label="Practice Location" value={f("offline_location")} edit={editing} onChange={setF("offline_location")} />
                         <Field label="Model Type" value={f("nutritionist_type")} edit={editing} onChange={setF("nutritionist_type")} options={["inhouse", "expert"]} />
                       </div>
@@ -1499,15 +1542,12 @@ function UserDetailModal({ userId, onClose }) {
                             </p>
                           </div>
                           <div className="p-3 bg-white/80 rounded-xl border border-slate-200">
-                            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wide block">In-House Consults Remaining</span>
+                            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wide block">Consultations Remaining</span>
                             <p className="text-base font-black text-slate-900 mt-0.5">
-                              {data.active_subscription.remaining_inhouse ?? "—"}
-                            </p>
-                          </div>
-                          <div className="p-3 bg-white/80 rounded-xl border border-slate-200">
-                            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wide block">Expert Consults Remaining</span>
-                            <p className="text-base font-black text-slate-900 mt-0.5">
-                              {data.active_subscription.remaining_expert ?? "—"}
+                              {Math.max(
+                                data.active_subscription.remaining_inhouse ?? 0,
+                                data.active_subscription.remaining_expert ?? 0
+                              )}
                             </p>
                           </div>
                         </div>
